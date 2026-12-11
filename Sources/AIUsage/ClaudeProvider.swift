@@ -74,7 +74,7 @@ struct ClaudeProvider: Sendable {
             return UsageSnapshot(
                 windows: usage.windows(),
                 identity: state.identity,
-                plan: state.plan ?? credentials.subscriptionType?.capitalized,
+                plan: state.plan(fallingBackTo: credentials),
                 fetchedAt: Date()
             )
         case 401:
@@ -110,14 +110,24 @@ struct ClaudeProvider: Sendable {
 
     // MARK: - .claude.json (account info and Claude Code's own usage cache)
 
-    private struct State {
+    struct State {
         var identity: String?
-        var plan: String?
+        var organizationType: String?
+        var rateLimitTier: String?
         var cachedUsage: ClaudeUsage?
         var cachedAt: Date?
+
+        /// What the state file alone says, for the cached fallbacks.
+        var plan: String? { ClaudeProvider.planName(organizationType: organizationType, rateLimitTier: rateLimitTier) }
+
+        /// The state file wins; the login's own record fills in what it doesn't say.
+        func plan(fallingBackTo credentials: ClaudeCredentials) -> String? {
+            ClaudeProvider.planName(organizationType: organizationType ?? credentials.subscriptionType,
+                                    rateLimitTier: rateLimitTier ?? credentials.rateLimitTier)
+        }
     }
 
-    private func readState() -> State {
+    func readState() -> State {
         let modified = { (path: String) in
             (try? FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date) ?? .distantPast
         }
@@ -129,7 +139,8 @@ struct ClaudeProvider: Sendable {
         var state = State()
         if let oauth = json["oauthAccount"] as? [String: Any] {
             state.identity = oauth["emailAddress"] as? String
-            state.plan = Self.planName(organizationType: oauth["organizationType"] as? String)
+            state.organizationType = Self.nonEmpty(oauth["organizationType"])
+            state.rateLimitTier = Self.nonEmpty(oauth["organizationRateLimitTier"]) ?? Self.nonEmpty(oauth["userRateLimitTier"])
         }
         if let cache = json["cachedUsageUtilization"] as? [String: Any],
            let utilization = cache["utilization"],
@@ -147,15 +158,27 @@ struct ClaudeProvider: Sendable {
         return UsageSnapshot(windows: usage.windows(), identity: state.identity, plan: state.plan, fetchedAt: at, staleReason: reason)
     }
 
-    private static func planName(organizationType: String?) -> String? {
+    private static func nonEmpty(_ value: Any?) -> String? {
+        guard let text = value as? String, !text.isEmpty else { return nil }
+        return text
+    }
+
+    /// "Max 5x" from `claude_max` (or a bare `max`) and a rate limit tier like `default_claude_max_5x`;
+    /// plain "Max" when the tier doesn't say. Other plans ignore the tier.
+    static func planName(organizationType: String?, rateLimitTier: String? = nil) -> String? {
+        let name: String
         switch organizationType {
-        case "claude_max": "Max"
-        case "claude_pro": "Pro"
-        case "claude_team": "Team"
-        case "claude_enterprise": "Enterprise"
-        case let other?: other.replacingOccurrences(of: "claude_", with: "").capitalized
-        case nil: nil
+        case "claude_max": name = "Max"
+        case "claude_pro": name = "Pro"
+        case "claude_team": name = "Team"
+        case "claude_enterprise": name = "Enterprise"
+        case let other?: name = other.replacingOccurrences(of: "claude_", with: "").capitalized
+        case nil: return nil
         }
+        guard name == "Max", let tier = rateLimitTier,
+              let match = tier.firstMatch(of: #/max_(\d{1,3})x$/#), let multiplier = Int(match.1)
+        else { return name }
+        return "Max \(multiplier)x"
     }
 }
 
@@ -169,6 +192,8 @@ struct ClaudeCredentials: Sendable {
     var accessToken: String
     var expiresAt: Date?
     var subscriptionType: String?
+    /// Like `default_claude_max_20x`; names the Max tier. Not a secret.
+    var rateLimitTier: String? = nil
     var hasRefreshToken: Bool
     var refreshTokenExpiresAt: Date?
     var source: Source
@@ -183,6 +208,7 @@ struct ClaudeCredentials: Sendable {
         }
         return ClaudeCredentials(accessToken: token, expiresAt: date("expiresAt"),
                                  subscriptionType: oauth["subscriptionType"] as? String,
+                                 rateLimitTier: oauth["rateLimitTier"] as? String,
                                  hasRefreshToken: !(oauth["refreshToken"] as? String ?? "").isEmpty,
                                  refreshTokenExpiresAt: date("refreshTokenExpiresAt"), source: source)
     }

@@ -33,7 +33,7 @@ enum DebugRender {
                 windows: [UsageWindow(label: "Session", usedPercent: 23, resetsAt: hours(2.6)),
                           UsageWindow(label: "Week", usedPercent: 41, resetsAt: hours(121)),
                           UsageWindow(label: "Week · Fable", usedPercent: 18, resetsAt: hours(121))],
-                identity: "you@example.com", plan: "Max", fetchedAt: now)),
+                identity: "you@example.com", plan: "Max 20x", fetchedAt: now)),
             (account("Codex", "Personal", .codex), UsageSnapshot(
                 windows: [UsageWindow(label: "5-hour", usedPercent: 7, resetsAt: hours(4.1)),
                           UsageWindow(label: "Week", usedPercent: 22, resetsAt: hours(150))],
