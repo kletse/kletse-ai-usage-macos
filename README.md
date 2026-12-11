@@ -20,8 +20,9 @@ so there's nothing to sign in to.
 - **Every limit in the dropdown**, with the time until it resets:
   - **Claude:** 5-hour session, weekly, per-model weekly (e.g. Fable), and the monthly spend
     cap on Enterprise plans. Max plans show their tier, "Max 5x" or "Max 20x".
-  - **Codex:** 5-hour, weekly, and any extra per-model limits, plus the free limit resets you
-    hold and when each expires (in orange when that is within two days).
+  - **Codex:** 5-hour, weekly, and any extra per-model limits, plus a **Free resets** section
+    with the free limit resets you hold and how long until each expires (in orange within two
+    days).
 - **Colour-coded:** meters and the menu bar's numbers turn orange at 75% and red at 90%. A
   number in the menu bar fades while it is a cached copy, its last fetch failed, or it hasn't
   updated in 15 minutes.
