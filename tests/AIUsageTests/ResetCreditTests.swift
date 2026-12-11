@@ -81,11 +81,11 @@ private func decode<T: Decodable>(_ text: String, as type: T.Type) throws -> T {
     #expect(soon.expiresSoon(at: now) && !later.expiresSoon(at: now) && !unknown.expiresSoon(at: now))
     #expect(!soon.hasExpired(at: now) && soon.hasExpired(at: now.addingTimeInterval(30 * 3_600)))
     #expect(!unknown.hasExpired(at: .distantFuture))
-    #expect(ResetCreditRow.expiryText(soon, now: now) == "Expires in 1d 6h")
-    #expect(ResetCreditRow.expiryText(later, now: now) == "Expires in 15d 10h")
-    #expect(ResetCreditRow.expiryText(soon, now: now.addingTimeInterval(26 * 3_600 + 60)) == "Expires in 3h 59m")
-    #expect(ResetCreditRow.expiryText(soon, now: now.addingTimeInterval(29.5 * 3_600)) == "Expires in 30m")
-    #expect(ResetCreditRow.expiryText(unknown, now: now) == "Expiry unknown")
+    #expect(ResetCreditRow.expiryText(soon, now: now) == "1d 6h")
+    #expect(ResetCreditRow.expiryText(later, now: now) == "15d 10h")
+    #expect(ResetCreditRow.expiryText(soon, now: now.addingTimeInterval(26 * 3_600 + 60)) == "3h 59m")
+    #expect(ResetCreditRow.expiryText(soon, now: now.addingTimeInterval(29.5 * 3_600)) == "30m")
+    #expect(ResetCreditRow.expiryText(unknown, now: now) == "–")
 }
 
 @Test func resetCreditsSurviveTheSnapshotCache() throws {
