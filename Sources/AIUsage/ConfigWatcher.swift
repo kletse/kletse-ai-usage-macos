@@ -102,9 +102,10 @@ final class ConfigWatcher: @unchecked Sendable {
         var current = path
         // A bound stops a symlink loop.
         while chain.count < 32, let target = try? FileManager.default.destinationOfSymbolicLink(atPath: current) {
+            // Joined as text and left unnormalized, like `AppConfig.linkTarget`: the system takes
+            // `..` from wherever the link's folder really is, which may itself be a link.
             let folder = (current as NSString).deletingLastPathComponent
-            current = target.hasPrefix("/") ? target : (folder as NSString).appendingPathComponent(target)
-            current = (current as NSString).standardizingPath
+            current = target.hasPrefix("/") || folder.isEmpty ? target : folder + "/" + target
             chain.append(current)
         }
         return chain
