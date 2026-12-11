@@ -434,7 +434,8 @@ enum ClawdAnimation: CaseIterable, Identifiable {
     }
 }
 
-/// How close a used percentage is to its limit, at the thresholds `color(forUsed:)` uses.
+/// How close a used percentage is to its limit: a warning from 75%, critical from 90%. The
+/// dropdown's meters and the menu bar's numbers both go by it.
 enum UsageLevel: Hashable {
     case normal, warning, critical
 

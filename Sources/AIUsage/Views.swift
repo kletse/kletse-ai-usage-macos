@@ -378,19 +378,15 @@ struct ResetCreditRow: View {
     /// "Expires in 1d 6h", counted down like the limits' resets, or "Expiry unknown".
     nonisolated static func expiryText(_ credit: ResetCredit, now: Date) -> String {
         guard let expiresAt = credit.expiresAt else { return "Expiry unknown" }
-        let seconds = max(0, Int(expiresAt.timeIntervalSince(now)))
-        let days = seconds / 86_400, hours = seconds % 86_400 / 3_600, minutes = seconds % 3_600 / 60
-        if days > 0 { return "Expires in \(days)d \(hours)h" }
-        if hours > 0 { return "Expires in \(hours)h \(minutes)m" }
-        return "Expires in \(minutes)m"
+        return "Expires in " + durationText(expiresAt.timeIntervalSince(now))
     }
 }
 
 func color(forUsed used: Double) -> Color {
-    switch used {
-    case 90...: .red
-    case 75...: .orange
-    default: .green
+    switch UsageLevel(used: used) {
+    case .critical: .red
+    case .warning: .orange
+    case .normal: .green
     }
 }
 

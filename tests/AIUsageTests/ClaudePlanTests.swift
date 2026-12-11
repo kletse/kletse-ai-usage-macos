@@ -84,3 +84,13 @@ private func withStateFile<T>(_ json: String, _ body: (ClaudeProvider) async thr
     #expect(snapshot.identity == "you@example.com")
     #expect(snapshot.staleReason != nil)
 }
+
+@Test func claudeCachedPlanFallsBackToTheLogin() async throws {
+    // The state file says Max without a tier; the expired login still names it.
+    let state = #"{"oauthAccount":{"emailAddress":"you@example.com","organizationType":"claude_max"},"cachedUsageUtilization":{"fetchedAtMs":1800000000000,"utilization":{"five_hour":{"utilization":12}}}}"#
+    var expired = try #require(login(#""rateLimitTier":"default_claude_max_20x""#))
+    expired.expiresAt = Date(timeIntervalSince1970: 1)
+    let snapshot = try await withStateFile(state) { try await $0.fetch(credentials: expired) }
+    #expect(snapshot.plan == "Max 20x")
+    #expect(snapshot.staleReason != nil)
+}
