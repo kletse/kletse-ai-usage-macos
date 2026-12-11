@@ -245,8 +245,8 @@ struct AccountCard: View {
                 }
                 // Hide resets that expired since the fetch.
                 let resets = (snapshot.resetCredits ?? []).filter { !$0.hasExpired(at: now) }
-                ForEach(resets.indices, id: \.self) { index in
-                    ResetCreditRow(credit: resets[index], now: now)
+                if !resets.isEmpty {
+                    ResetCreditsSection(credits: resets, now: now)
                 }
                 if snapshot.staleReason != nil {
                     Text("Cached data from \(snapshot.fetchedAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))")
@@ -351,34 +351,51 @@ struct WindowRow: View {
     }
 }
 
-/// A free limit reset the account holds (Codex), and when it expires: in orange when that is
+/// The free limit resets a Codex account holds, under their own heading so they don't read as
+/// part of the last limit above them.
+struct ResetCreditsSection: View {
+    let credits: [ResetCredit]
+    let now: Date
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Divider().padding(.bottom, 2)
+            Text("Free resets").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            ForEach(credits.indices, id: \.self) { index in
+                ResetCreditRow(credit: credits[index], now: now)
+            }
+        }
+    }
+}
+
+/// One free reset and how long until it expires, at the right edge: in orange when that is
 /// within two days, so it isn't wasted.
 struct ResetCreditRow: View {
     let credit: ResetCredit
     let now: Date
 
     var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "arrow.counterclockwise.circle")
-                .font(.callout).foregroundStyle(.secondary)
-                .accessibilityHidden(true)
+        HStack(spacing: 8) {
             Text(credit.title ?? "Reset").font(.callout).lineLimit(1).truncationMode(.tail)
             Spacer(minLength: 8)
-            if let expiresAt = credit.expiresAt {
-                Text(Self.expiryText(credit, now: now))
-                    .font(.callout).monospacedDigit()
-                    .foregroundStyle(credit.expiresSoon(at: now) ? Color.orange : Color.secondary)
-                    .help("Expires " + expiresAt.formatted(date: .complete, time: .shortened))
-            } else {
-                Text(Self.expiryText(credit, now: now)).font(.callout).foregroundStyle(.secondary)
+            Group {
+                if let expiresAt = credit.expiresAt {
+                    Text(Self.expiryText(credit, now: now))
+                        .foregroundStyle(credit.expiresSoon(at: now) ? Color.orange : Color.secondary)
+                        .help("Expires " + expiresAt.formatted(date: .complete, time: .shortened))
+                } else {
+                    Text(Self.expiryText(credit, now: now)).foregroundStyle(.secondary)
+                        .help("The service didn't say when this expires.")
+                }
             }
+            .font(.callout).monospacedDigit()
         }
     }
 
-    /// "Expires in 1d 6h", counted down like the limits' resets, or "Expiry unknown".
+    /// "1d 6h" until it expires, counted down like the limits' resets, or "–" when unknown.
     nonisolated static func expiryText(_ credit: ResetCredit, now: Date) -> String {
-        guard let expiresAt = credit.expiresAt else { return "Expiry unknown" }
-        return "Expires in " + durationText(expiresAt.timeIntervalSince(now))
+        guard let expiresAt = credit.expiresAt else { return "–" }
+        return durationText(expiresAt.timeIntervalSince(now))
     }
 }
 
