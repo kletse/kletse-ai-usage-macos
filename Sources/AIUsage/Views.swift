@@ -274,6 +274,7 @@ struct WindowRow: View {
     let now: Date
 
     var body: some View {
+        let pace = window.pace(at: now)
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(window.label).font(.callout)
@@ -286,6 +287,7 @@ struct WindowRow: View {
                 Text("\(Int(window.displayUsedPercent.rounded()))%")
                     .font(.callout.weight(.semibold)).monospacedDigit()
                     .frame(minWidth: 40, alignment: .trailing)
+                    .help(pace?.helpText ?? "")
             }
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
@@ -293,24 +295,41 @@ struct WindowRow: View {
                     Capsule()
                         .fill(color(forUsed: window.displayUsedPercent))
                         .frame(width: proxy.size.width * window.displayUsedPercent / 100)
+                    if let pace {
+                        paceMark(at: pace.expected, in: proxy.size.width)
+                    }
                 }
             }
             .frame(height: 6)
             if let detail = window.detail {
                 Text(detail).font(.callout).foregroundStyle(.secondary)
             }
+            if let runsOut = pace?.runsOutText {
+                // Quiet while the limit is comfortable, in the meter's color once it warns.
+                let used = window.displayUsedPercent
+                Text(runsOut)
+                    .font(.caption)
+                    .foregroundStyle(used < 75 ? Color.secondary : color(forUsed: used))
+            }
         }
+    }
+
+    /// Where an even pace would be by now: a little taller than the track, so it reads on the fill
+    /// and off it, and kept inside the track at either end.
+    private func paceMark(at expected: Double, in width: CGFloat) -> some View {
+        let markWidth: CGFloat = 2
+        let x = min(max(0, width * expected / 100 - markWidth / 2), width - markWidth)
+        return Capsule()
+            .fill(.primary)
+            .frame(width: markWidth, height: 10)
+            .offset(x: x)
     }
 
     private func resetText(_ date: Date) -> String {
         if window.resetIsEstimate {
             return "↻ ~" + date.formatted(.dateTime.day().month(.abbreviated))
         }
-        let seconds = max(0, Int(date.timeIntervalSince(now)))
-        let days = seconds / 86_400, hours = seconds % 86_400 / 3_600, minutes = seconds % 3_600 / 60
-        if days > 0 { return "↻ \(days)d \(hours)h" }
-        if hours > 0 { return "↻ \(hours)h \(minutes)m" }
-        return "↻ \(minutes)m"
+        return "↻ " + durationText(date.timeIntervalSince(now))
     }
 }
 
