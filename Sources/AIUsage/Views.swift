@@ -230,6 +230,11 @@ struct AccountCard: View {
                 if snapshot.windows.isEmpty {
                     Text("No limits reported").font(.callout).foregroundStyle(.secondary)
                 }
+                // Hide resets that expired since the fetch.
+                let resets = (snapshot.resetCredits ?? []).filter { !$0.hasExpired(at: now) }
+                ForEach(resets.indices, id: \.self) { index in
+                    ResetCreditRow(credit: resets[index], now: now)
+                }
                 if snapshot.staleReason != nil {
                     Text("Cached data from \(snapshot.fetchedAt.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))")
                         .font(.caption).foregroundStyle(.orange)
@@ -330,6 +335,41 @@ struct WindowRow: View {
             return "↻ ~" + date.formatted(.dateTime.day().month(.abbreviated))
         }
         return "↻ " + durationText(date.timeIntervalSince(now))
+    }
+}
+
+/// A free limit reset the account holds (Codex), and when it expires: in orange when that is
+/// within two days, so it isn't wasted.
+struct ResetCreditRow: View {
+    let credit: ResetCredit
+    let now: Date
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "arrow.counterclockwise.circle")
+                .font(.callout).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(credit.title ?? "Reset").font(.callout).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 8)
+            if let expiresAt = credit.expiresAt {
+                Text(Self.expiryText(credit, now: now))
+                    .font(.callout).monospacedDigit()
+                    .foregroundStyle(credit.expiresSoon(at: now) ? Color.orange : Color.secondary)
+                    .help("Expires " + expiresAt.formatted(date: .complete, time: .shortened))
+            } else {
+                Text(Self.expiryText(credit, now: now)).font(.callout).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    /// "Expires in 1d 6h", counted down like the limits' resets, or "Expiry unknown".
+    nonisolated static func expiryText(_ credit: ResetCredit, now: Date) -> String {
+        guard let expiresAt = credit.expiresAt else { return "Expiry unknown" }
+        let seconds = max(0, Int(expiresAt.timeIntervalSince(now)))
+        let days = seconds / 86_400, hours = seconds % 86_400 / 3_600, minutes = seconds % 3_600 / 60
+        if days > 0 { return "Expires in \(days)d \(hours)h" }
+        if hours > 0 { return "Expires in \(hours)h \(minutes)m" }
+        return "Expires in \(minutes)m"
     }
 }
 
