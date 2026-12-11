@@ -32,11 +32,14 @@ final class UsageStore {
     /// The usage fetch's own latest problem per account, kept apart from renewal problems.
     @ObservationIgnored private var fetchErrors: [String: String] = [:]
     @ObservationIgnored private var wakeObserver: WakeObserver?
+    @ObservationIgnored private var configWatcher: ConfigWatcher?
     @ObservationIgnored private var cache: SnapshotCache?
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private var renewalTask: Task<Void, Never>?
     @ObservationIgnored private let claudeRenewal = ClaudeSessionRenewal()
     @ObservationIgnored private var refreshQueued = false
+    /// A config edit arrived mid-run; afterwards, fetch only the accounts it added.
+    @ObservationIgnored private var newAccountsQueued = false
 
     /// A store with fixed data and no polling, for rendering screenshots.
     init(fixed: [(AccountConfig, UsageSnapshot)]) {
@@ -60,6 +63,11 @@ final class UsageStore {
         wakeObserver = WakeObserver { [weak self] in
             Task { @MainActor [weak self] in
                 await self?.refresh()
+            }
+        }
+        configWatcher = ConfigWatcher(path: AppConfig.path) { [weak self] in
+            Task { @MainActor [weak self] in
+                await self?.applyConfigChange()
             }
         }
         pollTask = Task { [weak self] in
@@ -113,23 +121,51 @@ final class UsageStore {
     }
 
     func refresh() async {
+        await refresh(fetchingAll: true)
+    }
+
+    /// Applies an edit to accounts.json straight away: the menu shows the new order, names and
+    /// groups at once, and only accounts without usage yet are fetched. An unchanged list, such
+    /// as the Accounts window's own save, does nothing.
+    func applyConfigChange() async {
+        // Most likely an editor midway through a save; if it stays gone, the next refresh
+        // writes the defaults as usual.
+        guard FileManager.default.fileExists(atPath: AppConfig.path) else { return }
+        // The run under way may have read the file before this edit, so look again after it.
+        guard !isRefreshing else { newAccountsQueued = true; return }
+        // A file that doesn't parse shows the config error and keeps the usage already shown.
+        guard reloadConfig(),
+              !Self.due(accounts, states: states, retryAfter: retryAfter, now: Date(), fetchingAll: false).isEmpty
+        else { return }
+        await refresh(fetchingAll: false)
+    }
+
+    private func refresh(fetchingAll: Bool) async {
         // A refresh asked for mid-run runs again afterwards, so it sees a config saved meanwhile.
-        guard !isRefreshing else { refreshQueued = true; return }
+        guard !isRefreshing else {
+            if fetchingAll { refreshQueued = true } else { newAccountsQueued = true }
+            return
+        }
         isRefreshing = true
         defer { isRefreshing = false }
+        var fetchingAll = fetchingAll
         repeat {
             refreshQueued = false
-            await refreshOnce()
-            lastRefresh = Date()
-        } while refreshQueued
+            newAccountsQueued = false
+            await refreshOnce(fetchingAll: fetchingAll)
+            if fetchingAll { lastRefresh = Date() }
+            fetchingAll = refreshQueued
+        } while refreshQueued || newAccountsQueued
     }
 
     /// Rereads accounts.json without fetching, e.g. after a display-only edit. Returns false and
     /// sets `configError` when the file can't be read.
     @discardableResult
-    func reloadConfig() -> Bool {
+    func reloadConfig(from load: () throws -> [AccountConfig] = AppConfig.load) -> Bool {
         do {
-            let updated = try AppConfig.load()
+            let updated = try load()
+            // An unchanged list, such as a save already applied, leaves the menu alone.
+            guard updated != accounts || configError != nil else { return true }
             let previous = Dictionary(uniqueKeysWithValues: accounts.map { ($0.id, $0) })
             let unchanged = Set(updated.filter {
                 previous[$0.id]?.provider == $0.provider
@@ -147,21 +183,35 @@ final class UsageStore {
         }
     }
 
-    private func refreshOnce() async {
+    /// Accounts a refresh fetches now: all that aren't backing off, or for a config edit only
+    /// those it added, which have no usage yet.
+    static func due(_ accounts: [AccountConfig], states: [String: AccountState], retryAfter: [String: Date],
+                    now: Date, fetchingAll: Bool) -> [AccountConfig] {
+        accounts.filter {
+            (retryAfter[$0.id] ?? .distantPast) <= now && (fetchingAll || states[$0.id] == nil)
+        }
+    }
+
+    private func refreshOnce(fetchingAll: Bool) async {
         // Reload the config each time so edits apply without restarting.
         guard reloadConfig() else {
-            renewalTask?.cancel()
-            renewalTask = nil
+            // A config edit that doesn't parse keeps the renewal schedule for the regular refresh.
+            if fetchingAll {
+                renewalTask?.cancel()
+                renewalTask = nil
+            }
             return
         }
+        // Reloading already updated the menu, so a queued edit that adds no account is done.
+        guard fetchingAll || !Self.due(accounts, states: states, retryAfter: retryAfter,
+                                       now: Date(), fetchingAll: false).isEmpty else { return }
 
         // Credential maintenance is independent of usage API Retry-After backoff. Every check
         // rereads the login, so external CLI renewals replace an obsolete scheduled deadline.
         let renewal = await claudeRenewal.check(accounts: accounts)
         scheduleRenewal(at: renewal.values.compactMap(\.nextCheck).min())
 
-        let now = Date()
-        let due = accounts.filter { (retryAfter[$0.id] ?? .distantPast) <= now }
+        let due = Self.due(accounts, states: states, retryAfter: retryAfter, now: Date(), fetchingAll: fetchingAll)
         let results = await withTaskGroup(of: (String, Result<UsageSnapshot, Error>).self) { group in
             for account in due {
                 let credentials = renewal[account.id]?.credentials
