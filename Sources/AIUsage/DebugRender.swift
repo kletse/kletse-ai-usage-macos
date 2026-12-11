@@ -17,26 +17,27 @@ enum DebugRender {
     static func sampleStore() -> UsageStore {
         let now = Date()
         func hours(_ h: Double) -> Date { now.addingTimeInterval(h * 3_600) }
+        let session: TimeInterval = 5 * 3_600, week: TimeInterval = 7 * 86_400
         func account(_ name: String, _ group: String, _ provider: Provider) -> AccountConfig {
             AccountConfig(name: name, group: group, provider: provider, dir: "~/.\(provider.rawValue)-\(group.lowercased())")
         }
         return UsageStore(fixed: [
             (account("Claude", "Work", .claude), UsageSnapshot(
                 windows: [UsageWindow(label: "Monthly spend", usedPercent: 82, resetsAt: Dates.startOfNextMonth(),
-                                      detail: "$410.00 of $500.00", resetIsEstimate: true)],
+                                      detail: "$410.00 of $500.00", resetIsEstimate: true, period: 30 * 86_400)],
                 identity: "you@company.com", plan: "Enterprise", fetchedAt: now)),
             (account("Codex", "Work", .codex), UsageSnapshot(
-                windows: [UsageWindow(label: "5-hour", usedPercent: 12, resetsAt: hours(3.2)),
-                          UsageWindow(label: "Week", usedPercent: 38, resetsAt: hours(70))],
+                windows: [UsageWindow(label: "5-hour", usedPercent: 12, resetsAt: hours(3.2), period: session),
+                          UsageWindow(label: "Week", usedPercent: 38, resetsAt: hours(70), period: week)],
                 identity: "you@company.com", plan: "Team", fetchedAt: now)),
             (account("Claude", "Personal", .claude), UsageSnapshot(
-                windows: [UsageWindow(label: "Session", usedPercent: 23, resetsAt: hours(2.6)),
-                          UsageWindow(label: "Week", usedPercent: 41, resetsAt: hours(121)),
-                          UsageWindow(label: "Week · Fable", usedPercent: 18, resetsAt: hours(121))],
+                windows: [UsageWindow(label: "Session", usedPercent: 23, resetsAt: hours(2.6), period: session),
+                          UsageWindow(label: "Week", usedPercent: 41, resetsAt: hours(121), period: week),
+                          UsageWindow(label: "Week · Fable", usedPercent: 18, resetsAt: hours(121), period: week)],
                 identity: "you@example.com", plan: "Max 20x", fetchedAt: now)),
             (account("Codex", "Personal", .codex), UsageSnapshot(
-                windows: [UsageWindow(label: "5-hour", usedPercent: 7, resetsAt: hours(4.1)),
-                          UsageWindow(label: "Week", usedPercent: 22, resetsAt: hours(150))],
+                windows: [UsageWindow(label: "5-hour", usedPercent: 7, resetsAt: hours(4.1), period: session),
+                          UsageWindow(label: "Week", usedPercent: 22, resetsAt: hours(150), period: week)],
                 identity: "you@example.com", plan: "Pro", fetchedAt: now)),
         ])
     }
