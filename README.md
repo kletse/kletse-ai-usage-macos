@@ -19,9 +19,15 @@ so there's nothing to sign in to.
   between groups of accounts.
 - **Every limit in the dropdown**, with the time until it resets:
   - **Claude:** 5-hour session, weekly, per-model weekly (e.g. Fable), and the monthly spend
-    cap on Enterprise plans.
-  - **Codex:** 5-hour, weekly, and any extra per-model limits.
-- **Colour-coded:** bars turn orange at 75% and red at 90%.
+    cap on Enterprise plans. Max plans show their tier, "Max 5x" or "Max 20x".
+  - **Codex:** 5-hour, weekly, and any extra per-model limits, plus the free limit resets you
+    hold and when each expires (in orange when that is within two days).
+- **Colour-coded:** meters and the menu bar's numbers turn orange at 75% and red at 90%. A
+  number in the menu bar fades while it is a cached copy, its last fetch failed, or it hasn't
+  updated in 15 minutes.
+- **Pace:** each meter marks where an even pace would be by now, and says when the limit runs
+  out if you keep going at the current rate and that comes before it resets. Hover a percentage
+  for the details.
 - **An animated mascot:** each Claude mascot plays one of 35 little animations when its usage
   changes, and now and then for no reason. See [The mascot](#the-mascot).
 - **Automatic Claude renewal:** schedules a Claude Code `/usage` call four minutes before token
@@ -75,9 +81,14 @@ selection saves automatically for each account.
 </p>
 
 On first run the app creates `~/.config/ai-usage/accounts.json`. Edit it to match your logins;
-changes are picked up on the next refresh (every 5 minutes, or click ↻). Initial accounts are
-discovered from existing `~/.claude` and `~/.codex` directories. If neither exists, the account
-list starts empty.
+changes apply at once. The app watches the file, so the menu bar and dropdown follow an edit
+within a moment, and an account you add is fetched straight away without refetching the others.
+Initial accounts are discovered from existing `~/.claude` and `~/.codex` directories. If neither
+exists, the account list starts empty.
+
+`accounts.json` may be a symlink, such as one a dotfiles manager puts in place. The app writes
+through it to the file it points at, so the link stays a link and the file keeps its permissions,
+and it writes each account's keys in the order of the table below.
 
 Usage snapshots are saved to `snapshots.json` beside the config and displayed as cached on
 launch while a fresh request runs. The app also refreshes when the Mac wakes, respecting API
@@ -122,9 +133,10 @@ and about every ten minutes one mascot plays one just because.
 </p>
 
 The **Menu Bar** page at the top of the Accounts window switches the mascot between color and
-black and white (to match the other menu bar icons) and turns the animations off. **Try Them…**
-opens a sheet where you can play each animation, in the sheet and in the menu bar. Reduce Motion
-in System Settings also stops the animations.
+black and white (to match the other menu bar icons), keeps the numbers in the menu bar's text
+color instead of orange and red, and turns the animations off. **Try Them…** opens a sheet where
+you can play each animation, in the sheet and in the menu bar. Reduce Motion in System Settings
+also stops the animations.
 
 <p align="center">
   <img src="docs/menubar-settings.png" alt="The Menu Bar settings page" width="560">
@@ -141,6 +153,8 @@ in System Settings also stops the animations.
   `CLAUDE_CONFIG_DIR` set, Claude Code adds a suffix: the first 8 hex characters of the SHA-256 of
   the absolute config path, e.g. `Claude Code-credentials-1a2b3c4d`. The app works this out for
   you.
+- **Plan:** from `.claude.json`, with the Max tier ("Max 5x", "Max 20x") from the rate limit tier
+  Claude Code keeps there; the login's own record fills in what that file doesn't say.
 - **Enterprise plans** report a monthly spend cap instead of session and weekly windows. The API
   doesn't say when it resets, so the app assumes the 1st of the month (shown as `~`).
 - **Four minutes before token expiry**, a separate timer runs Claude Code's noninteractive local
@@ -156,9 +170,13 @@ in System Settings also stops the animations.
 ### Codex
 
 - **Endpoint:** `GET https://chatgpt.com/backend-api/wham/usage`, the data behind `/status`.
+- **Free resets:** when that response says you hold any, `GET
+  https://chatgpt.com/backend-api/wham/rate-limit-reset-credits` lists them with their expiry
+  dates. Only reads: using a reset is up to you, in Codex.
 - **Token:** the ChatGPT login from `$CODEX_HOME/auth.json`.
 - **If the request fails**, the app shows the newest rate-limit snapshot Codex wrote to
-  `$CODEX_HOME/sessions/`, marked as cached.
+  `$CODEX_HOME/sessions/`, marked as cached. It reads each log back from the end, so logs of many
+  megabytes cost next to nothing.
 
 ## Safety
 
@@ -208,7 +226,9 @@ The screenshots and GIFs in `docs/` contain only sample data.
 | `Sources/AIUsage/UsageStore.swift` | Polling, back-off, state per account |
 | `Sources/AIUsage/Views.swift` | Menu bar extra and dropdown UI |
 | `Sources/AIUsage/Icons.swift` | Provider icons and the menu bar image |
-| `Sources/AIUsage/Config.swift` | `accounts.json` loading and defaults |
+| `Sources/AIUsage/Config.swift` | `accounts.json` loading, defaults and writes through symlinks |
+| `Sources/AIUsage/ConfigWatcher.swift` | Notices edits to `accounts.json` so they apply at once |
+| `Sources/AIUsage/Pace.swift` | Pace against an even rate, and the duration text |
 | `scripts/bundle.sh` | Builds, signs, installs and launches the `.app` |
 
 ## Credits
