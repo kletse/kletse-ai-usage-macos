@@ -38,7 +38,9 @@ enum DebugRender {
             (account("Codex", "Personal", .codex), UsageSnapshot(
                 windows: [UsageWindow(label: "5-hour", usedPercent: 7, resetsAt: hours(4.1), period: session),
                           UsageWindow(label: "Week", usedPercent: 22, resetsAt: hours(150), period: week)],
-                identity: "you@example.com", plan: "Pro", fetchedAt: now)),
+                identity: "you@example.com", plan: "Pro", fetchedAt: now,
+                resetCredits: [ResetCredit(title: "Full reset (Weekly + 5 hr)", expiresAt: hours(30)),
+                               ResetCredit(title: "Full reset (Weekly + 5 hr)", expiresAt: hours(370))])),
         ])
     }
 

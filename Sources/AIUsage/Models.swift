@@ -40,6 +40,9 @@ struct UsageSnapshot: Codable, Sendable {
     var fetchedAt: Date
     /// Set when this came from a local cache instead of a live request.
     var staleReason: String?
+    /// The free limit resets the account holds (Codex), soonest to expire first. Nil when the
+    /// service doesn't say, and in snapshots cached before resets were read.
+    var resetCredits: [ResetCredit]?
 
     /// The window with the shortest period (session > week > month), taking the first listed on a
     /// tie. Windows with an unknown period come last. Views want `headlineWindow(for:)` instead.
@@ -76,6 +79,26 @@ struct UsageSnapshot: Codable, Sendable {
         }
         let matches = windows.filter { $0.label == label }
         return matches.count == 1 ? matches[0] : nil
+    }
+}
+
+/// A free reset of a Codex account's limits, which the account can use in Codex before it expires.
+/// The app only shows them; it never uses one.
+struct ResetCredit: Codable, Sendable, Hashable {
+    /// What it resets, e.g. "Full reset (Weekly + 5 hr)". Nil when the service doesn't say.
+    var title: String?
+    var expiresAt: Date?
+
+    /// Within this long of its expiry a reset is shown as a warning, so it isn't wasted.
+    static let expiresSoonInterval: TimeInterval = 2 * 86_400
+
+    /// A reset with no known expiry never counts as expired.
+    func hasExpired(at now: Date) -> Bool {
+        expiresAt.map { $0 <= now } ?? false
+    }
+
+    func expiresSoon(at now: Date) -> Bool {
+        expiresAt.map { $0.timeIntervalSince(now) <= Self.expiresSoonInterval } ?? false
     }
 }
 
