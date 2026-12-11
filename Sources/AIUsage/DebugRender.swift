@@ -127,7 +127,7 @@ enum DebugRender {
     /// usage ticks up, then both go at once, as after a refresh that changed both.
     static func menuBarGIF(to path: String, dark: Bool) throws {
         var segments = sampleStore().menuBarSegments
-        let claudes = segments.indices.filter { if case .account(.claude, _) = segments[$0] { true } else { false } }
+        let claudes = segments.indices.filter { if case .account(.claude, _, _, _) = segments[$0] { true } else { false } }
         guard claudes.count >= 2 else { throw FetchError("The sample needs two Claude accounts") }
         let (first, second) = (claudes[0], claudes[1])
         let events: [(start: TimeInterval, plays: [Int: ClawdAnimation])] = [
@@ -146,8 +146,9 @@ enum DebugRender {
             // Each animation starts as its account's number goes up by one.
             while applied < events.count, events[applied].start <= t {
                 for index in events[applied].plays.keys {
-                    if case .account(let provider, let text) = segments[index], let value = Int(text.dropLast()) {
-                        segments[index] = .account(provider, "\(value + 1)%")
+                    if case .account(let provider, let text, let level, let stale) = segments[index],
+                       let value = Int(text.dropLast()) {
+                        segments[index] = .account(provider, "\(value + 1)%", level: level, stale: stale)
                     }
                 }
                 applied += 1

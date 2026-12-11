@@ -18,7 +18,7 @@ struct AIUsageApp: App {
             } else if store.accounts.isEmpty {
                 Text("AI …")
             } else {
-                MenuBarLabel(segments: store.menuBarSegments, preview: store.animationPreview)
+                MenuBarLabel(store: store)
             }
         }
         .menuBarExtraStyle(.window)
@@ -28,11 +28,14 @@ struct AIUsageApp: App {
 /// The status item's colour scheme follows the menu bar, which can differ from the system's.
 /// Claude mascots play an animation when their usage changes, and previews from the Accounts window.
 private struct MenuBarLabel: View {
-    let segments: [MenuBarSegment]
-    let preview: AnimationPreview?
+    let store: UsageStore
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage(MenuBarSettings.colorKey) private var colorIcon = true
     @AppStorage(MenuBarSettings.animateKey) private var animate = true
+    @AppStorage(MenuBarSettings.levelColorKey) private var colorNumbers = true
+    /// Ticks every minute, so a number fades once its snapshot gets too old. Ageing changes
+    /// nothing the store observes, so nothing else would redraw the label.
+    @State private var clock = Date()
     /// What each animating mascot, by segment index, is playing and since when.
     @State private var playing: [Int: (animation: ClawdAnimation, start: Date)] = [:]
     @State private var now = Date()
@@ -40,8 +43,12 @@ private struct MenuBarLabel: View {
     /// `segments` as of now, for the long-running fidget loop, which would otherwise keep the first.
     @State private var current: [MenuBarSegment] = []
 
+    private var segments: [MenuBarSegment] { store.menuBarSegments(at: clock) }
+    private var preview: AnimationPreview? { store.animationPreview }
+
     var body: some View {
-        Image(nsImage: MenuBarImage.render(segments, dark: colorScheme == .dark, poses: poses, colorClaude: colorIcon))
+        Image(nsImage: MenuBarImage.render(segments, dark: colorScheme == .dark, poses: poses,
+                                           colorClaude: colorIcon, colorNumbers: colorNumbers))
             .onChange(of: segments) { old, new in
                 current = new
                 animate(changedFrom: old, to: new)
@@ -49,6 +56,12 @@ private struct MenuBarLabel: View {
             .task {
                 current = segments
                 await fidget()
+            }
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(60))
+                    clock = Date()
+                }
             }
             .onChange(of: preview) { _, preview in
                 // A preview was asked for, so it plays even with animations or Reduce Motion off.
@@ -65,14 +78,14 @@ private struct MenuBarLabel: View {
     }
 
     private func isClaude(_ segment: MenuBarSegment) -> Bool {
-        if case .account(.claude, _) = segment { true } else { false }
+        if case .account(.claude, _, _, _) = segment { true } else { false }
     }
 
     private func animate(changedFrom old: [MenuBarSegment], to new: [MenuBarSegment]) {
         // Indexes only line up while the account list is the same length.
         guard animate, old.count == new.count, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
         let changed = new.indices.filter { index in
-            guard case .account(.claude, let text) = new[index], case .account(.claude, let previous) = old[index]
+            guard case .account(.claude, let text, _, _) = new[index], case .account(.claude, let previous, _, _) = old[index]
             else { return false }
             return text != previous && text != "–"
         }
