@@ -85,31 +85,41 @@ struct CodexProvider: Sendable {
     private func sessionLogSnapshot(reason: String, auth: Auth? = nil) throws -> UsageSnapshot {
         // The newest log may be a session that hasn't finished a turn yet, so look at a few.
         for (file, modified) in newestSessionFiles(limit: 5) {
-            guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
-            for line in text.split(separator: "\n").reversed() where line.contains("\"rate_limits\"") {
-                guard let data = line.data(using: .utf8),
-                      let entry = try? JSONDecoder().decode(SessionEntry.self, from: data),
-                      let limits = entry.payload?.rate_limits
-                else { continue }
-                let windows = [limits.primary, limits.secondary].compactMap { window -> UsageWindow? in
-                    guard let window, let used = window.used_percent else { return nil }
-                    return UsageWindow(
-                        label: CodexUsage.label(seconds: (window.window_minutes ?? 0) * 60),
-                        usedPercent: used,
-                        resetsAt: window.resets_at.map { Date(timeIntervalSince1970: $0) },
-                        period: window.window_minutes.map { TimeInterval($0 * 60) }
-                    )
-                }
-                return UsageSnapshot(
-                    windows: windows,
-                    identity: auth?.email,
-                    plan: Self.planName(limits.plan_type ?? auth?.plan),
-                    fetchedAt: Dates.parseISO(entry.timestamp) ?? modified,
-                    staleReason: reason
+            guard let entry = Self.newestRateLimits(in: file), let limits = entry.payload?.rate_limits else { continue }
+            let windows = [limits.primary, limits.secondary].compactMap { window -> UsageWindow? in
+                guard let window, let used = window.used_percent else { return nil }
+                return UsageWindow(
+                    label: CodexUsage.label(seconds: (window.window_minutes ?? 0) * 60),
+                    usedPercent: used,
+                    resetsAt: window.resets_at.map { Date(timeIntervalSince1970: $0) },
+                    period: window.window_minutes.map { TimeInterval($0 * 60) }
                 )
             }
+            return UsageSnapshot(
+                windows: windows,
+                identity: auth?.email,
+                plan: Self.planName(limits.plan_type ?? auth?.plan),
+                fetchedAt: Dates.parseISO(entry.timestamp) ?? modified,
+                staleReason: reason
+            )
         }
         throw FetchError(reason)
+    }
+
+    private static let rateLimitsKey = Data(#""rate_limits""#.utf8)
+
+    /// The last `rate_limits` entry in one session log, read from the end: logs run to many
+    /// megabytes, and the entry wanted is near the end. Nil if there is none or the file can't be
+    /// read. Invalid UTF-8 in the entry's line is replaced rather than costing the whole entry.
+    private static func newestRateLimits(in file: URL) -> SessionEntry? {
+        try? firstLineFromEnd(of: file) { line -> SessionEntry? in
+            guard line.range(of: rateLimitsKey) != nil else { return nil }
+            let text = String(decoding: line, as: UTF8.self)
+            guard let entry = try? JSONDecoder().decode(SessionEntry.self, from: Data(text.utf8)),
+                  entry.payload?.rate_limits != nil
+            else { return nil }
+            return entry
+        }
     }
 
     private func newestSessionFiles(limit: Int) -> [(URL, Date)] {
