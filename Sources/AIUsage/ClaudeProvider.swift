@@ -57,7 +57,7 @@ struct ClaudeProvider: Sendable {
             }
         }
         if let expiresAt = credentials.expiresAt, expiresAt < Date() {
-            return try cached(state, reason: "Token expired. Open Claude Code to refresh it.")
+            return try cached(state, reason: "Token expired. Open Claude Code to refresh it.", credentials: credentials)
         }
 
         var request = URLRequest(url: Self.usageURL)
@@ -78,7 +78,7 @@ struct ClaudeProvider: Sendable {
                 fetchedAt: Date()
             )
         case 401:
-            return try cached(state, reason: "Token rejected. Open Claude Code to refresh it.")
+            return try cached(state, reason: "Token rejected. Open Claude Code to refresh it.", credentials: credentials)
         case 429:
             throw FetchError("Rate limited by Anthropic", retryAfter: http.map(retryAfterDate))
         case let code:
@@ -117,7 +117,7 @@ struct ClaudeProvider: Sendable {
         var cachedUsage: ClaudeUsage?
         var cachedAt: Date?
 
-        /// What the state file alone says, for the cached fallbacks.
+        /// What the state file alone says, for a cached fallback without a login.
         var plan: String? { ClaudeProvider.planName(organizationType: organizationType, rateLimitTier: rateLimitTier) }
 
         /// The state file wins; the login's own record fills in what it doesn't say.
@@ -153,9 +153,12 @@ struct ClaudeProvider: Sendable {
         return state
     }
 
-    private func cached(_ state: State, reason: String) throws -> UsageSnapshot {
+    /// Claude Code's own cached usage. `credentials`, when the login could be read, fills in the
+    /// plan where the state file doesn't say.
+    private func cached(_ state: State, reason: String, credentials: ClaudeCredentials? = nil) throws -> UsageSnapshot {
         guard let usage = state.cachedUsage, let at = state.cachedAt else { throw FetchError(reason) }
-        return UsageSnapshot(windows: usage.windows(), identity: state.identity, plan: state.plan, fetchedAt: at, staleReason: reason)
+        let plan = credentials.map(state.plan(fallingBackTo:)) ?? state.plan
+        return UsageSnapshot(windows: usage.windows(), identity: state.identity, plan: plan, fetchedAt: at, staleReason: reason)
     }
 
     private static func nonEmpty(_ value: Any?) -> String? {
