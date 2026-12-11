@@ -10,6 +10,7 @@ struct AccountEditor: View {
     @State private var showingAnimations = false
     @AppStorage(MenuBarSettings.colorKey) private var colorIcon = true
     @AppStorage(MenuBarSettings.animateKey) private var animate = true
+    @AppStorage(MenuBarSettings.levelColorKey) private var colorNumbers = true
 
     /// The sidebar tag of the Menu Bar page, alongside the account rows' IDs.
     private static let menuBarPage = UUID()
@@ -299,7 +300,7 @@ struct AccountEditor: View {
             SwiftUI.Section {
                 VStack(spacing: 10) {
                     Image(nsImage: MenuBarImage.render(store.menuBarSegments, dark: colorScheme == .dark,
-                                                       colorClaude: colorIcon))
+                                                       colorClaude: colorIcon, colorNumbers: colorNumbers))
                         .padding(.horizontal, 14).padding(.vertical, 6)
                         .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     Text("Menu Bar").font(.title3.weight(.semibold))
@@ -317,6 +318,12 @@ struct AccountEditor: View {
                 .fixedSize()
             } footer: {
                 footnote("Black & white matches the other icons in the menu bar.")
+            }
+
+            SwiftUI.Section {
+                Toggle("Color numbers at 75% and 90%", isOn: $colorNumbers)
+            } footer: {
+                footnote("Numbers turn orange at 75% and red at 90%, like the dropdown. A number fades while it is a cached copy, its last refresh failed, or it hasn't updated in a while.")
             }
 
             SwiftUI.Section {

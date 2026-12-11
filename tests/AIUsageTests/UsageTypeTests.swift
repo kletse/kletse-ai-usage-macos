@@ -35,7 +35,7 @@ import Testing
 
     let store = UsageStore(fixed: [(claude, snapshot), (codex, snapshot)])
     let values = store.menuBarSegments.compactMap { segment -> String? in
-        if case .account(_, let value) = segment { return value }
+        if case .account(_, let value, _, _) = segment { return value }
         return nil
     }
     #expect(values == ["1%", "6%"])
@@ -50,7 +50,7 @@ import Testing
     ], fetchedAt: Date())
     #expect(snapshot.headlineWindow(for: account) == nil)
     let store = UsageStore(fixed: [(account, snapshot)])
-    if case .account(_, let value) = store.menuBarSegments.first {
+    if case .account(_, let value, _, _) = store.menuBarSegments.first {
         #expect(value == "–")
     } else {
         Issue.record("Expected an account segment")

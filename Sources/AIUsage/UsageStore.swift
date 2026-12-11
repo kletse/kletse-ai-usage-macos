@@ -76,14 +76,38 @@ final class UsageStore {
         animationPreview = AnimationPreview(animation: animation)
     }
 
+    /// How old a snapshot can get before the menu bar fades it: two missed refreshes, and at least
+    /// a quarter of an hour.
+    static let staleAge: TimeInterval = max(2 * refreshInterval, 15 * 60)
+
+    /// Menu bar content as of now; see `menuBarSegments(at:)`.
+    var menuBarSegments: [MenuBarSegment] { menuBarSegments(at: Date()) }
+
+    /// Menu bar content as of `now`. `fetchErrors` isn't observed, but every fetch also sets
+    /// `states`, so views reading this still update when it changes.
+    func menuBarSegments(at now: Date) -> [MenuBarSegment] {
+        Self.menuBarSegments(accounts: accounts, states: states, fetchErrors: fetchErrors, now: now)
+    }
+
     /// Menu bar content in config order: a provider icon plus the used percentage of the
     /// selected Claude allowance (shortest-period limit for Codex), with a dot between groups.
-    var menuBarSegments: [MenuBarSegment] {
+    /// A number is stale while it's a cached copy, its account's last usage fetch failed, or it is
+    /// older than `staleAge`. Renewal problems alone don't count: the usage may still be current.
+    static func menuBarSegments(accounts: [AccountConfig], states: [String: AccountState],
+                                fetchErrors: [String: String], now: Date) -> [MenuBarSegment] {
         var segments: [MenuBarSegment] = []
         for (index, account) in accounts.enumerated() {
             if index > 0, account.group != accounts[index - 1].group { segments.append(.separator) }
-            let used = states[account.id]?.snapshot?.headlineWindow(for: account)?.displayUsedPercent
-            segments.append(.account(account.provider, used.map { "\(Int($0.rounded()))%" } ?? "–"))
+            guard let snapshot = states[account.id]?.snapshot,
+                  let used = snapshot.headlineWindow(for: account)?.displayUsedPercent
+            else {
+                segments.append(.account(account.provider, "–"))
+                continue
+            }
+            let stale = snapshot.staleReason != nil || fetchErrors[account.id] != nil
+                || now.timeIntervalSince(snapshot.fetchedAt) > staleAge
+            segments.append(.account(account.provider, "\(Int(used.rounded()))%",
+                                     level: UsageLevel(used: used), stale: stale))
         }
         return segments
     }

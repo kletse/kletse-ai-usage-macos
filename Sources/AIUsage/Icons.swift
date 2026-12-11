@@ -128,6 +128,8 @@ enum MenuBarSettings {
     static let colorKey = "menuBarClaudeInColor"
     /// Whether mascots animate when usage changes; on by default.
     static let animateKey = "menuBarAnimations"
+    /// Whether numbers turn orange at 75% and red at 90%; on by default.
+    static let levelColorKey = "menuBarNumbersInColor"
 }
 
 /// One frame of a Claude mascot animation.
@@ -432,8 +434,23 @@ enum ClawdAnimation: CaseIterable, Identifiable {
     }
 }
 
+/// How close a used percentage is to its limit, at the thresholds `color(forUsed:)` uses.
+enum UsageLevel: Hashable {
+    case normal, warning, critical
+
+    init(used: Double) {
+        switch used {
+        case 90...: self = .critical
+        case 75...: self = .warning
+        default: self = .normal
+        }
+    }
+}
+
 enum MenuBarSegment: Hashable {
-    case account(Provider, String)
+    /// A provider icon and its number. `level` picks the number's colour, and `stale` fades it
+    /// because it may be out of date.
+    case account(Provider, String, level: UsageLevel = .normal, stale: Bool = false)
     case separator
 }
 
@@ -441,9 +458,10 @@ enum MenuBarImage {
     /// Renders the whole menu bar label as one image: the Claude mascot in its orange, the rest
     /// in the text colour of a `dark` or light menu bar. A template image can't keep the orange.
     /// `poses` animates the Claude mascots, keyed by segment index; `colorClaude` false draws them
-    /// in the text colour like the other icons.
+    /// in the text colour like the other icons. `colorNumbers` false keeps warning numbers in the
+    /// text colour too. Stale numbers are drawn at half opacity either way; their icons are not.
     static func render(_ segments: [MenuBarSegment], dark: Bool, poses: [Int: ClawdPose] = [:],
-                       colorClaude: Bool = true) -> NSImage {
+                       colorClaude: Bool = true, colorNumbers: Bool = true) -> NSImage {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .regular)
         let attributes: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: NSColor.labelColor]
         let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)!
@@ -458,7 +476,7 @@ enum MenuBarImage {
 
         func width(of segment: MenuBarSegment) -> CGFloat {
             switch segment {
-            case .account(let provider, let text):
+            case .account(let provider, let text, _, _):
                 ProviderIcon.size(for: provider, height: iconHeight).width + iconGap + (text as NSString).size(withAttributes: attributes).width
             case .separator:
                 dotSize
@@ -473,7 +491,7 @@ enum MenuBarImage {
                 var x = inset
                 for (index, segment) in segments.enumerated() {
                     switch segment {
-                    case .account(let provider, let text):
+                    case .account(let provider, let text, let level, let stale):
                         let iconSize = ProviderIcon.size(for: provider, height: iconHeight)
                         let pose = poses[index] ?? ClawdPose()
                         // Whole half-points keep the pixel art crisp on Retina menu bars.
@@ -501,7 +519,14 @@ enum MenuBarImage {
                         NSGraphicsContext.restoreGraphicsState()
                         x += iconSize.width + iconGap
                         let textSize = (text as NSString).size(withAttributes: attributes)
-                        (text as NSString).draw(at: NSPoint(x: x, y: (height - textSize.height) / 2), withAttributes: attributes)
+                        var textAttributes = attributes
+                        if colorNumbers, let levelColor = numberColor(level) {
+                            textAttributes[.foregroundColor] = levelColor
+                        }
+                        NSGraphicsContext.saveGraphicsState()
+                        if stale { NSGraphicsContext.current?.cgContext.setAlpha(0.5) }
+                        (text as NSString).draw(at: NSPoint(x: x, y: (height - textSize.height) / 2), withAttributes: textAttributes)
+                        NSGraphicsContext.restoreGraphicsState()
                         x += textSize.width
                     case .separator:
                         NSColor.labelColor.setFill()
@@ -514,6 +539,15 @@ enum MenuBarImage {
             return true
         }
         return image
+    }
+
+    /// The system colours adapt to the menu bar's appearance, so they read on light and dark bars.
+    private static func numberColor(_ level: UsageLevel) -> NSColor? {
+        switch level {
+        case .normal: nil
+        case .warning: .systemOrange
+        case .critical: .systemRed
+        }
     }
 
     private static func tinted(_ image: NSImage, _ color: NSColor) -> NSImage {
