@@ -20,9 +20,9 @@ so there's nothing to sign in to.
 - **Every limit in the dropdown**, with the time until it resets:
   - **Claude:** 5-hour session, weekly, per-model weekly (e.g. Fable), and the monthly spend
     cap on Enterprise plans. Max plans show their tier, "Max 5x" or "Max 20x".
-  - **Codex:** 5-hour, weekly, and any extra per-model limits, plus a **Free resets** section
-    with the free limit resets you hold and how long until each expires (in orange within two
-    days).
+  - **Codex:** 5-hour, weekly, and any extra per-model limits.
+- **Free resets** for both: the free limit resets you hold, what each refills, and how long until
+  it expires (in orange within two days).
 - **Colour-coded:** meters and the menu bar's numbers turn orange at 75% and red at 90%. A
   number in the menu bar fades while it is a cached copy, its last fetch failed, or it hasn't
   updated in 15 minutes.
@@ -148,6 +148,9 @@ also stops the animations.
 ### Claude Code
 
 - **Endpoint:** `GET https://api.anthropic.com/api/oauth/usage`, the same one `/usage` uses.
+- **Free resets:** in that same response, when asked for with `?cedar_ember=1`. The server only
+  lists them for a recent interactive Claude Code, so the request carries its User-Agent with the
+  version you have installed. Only reads: using a reset is up to you, with `/limit-reset`.
 - **Token:** read from the login keychain with `/usr/bin/security`, the tool Claude Code itself
   uses to store it, so macOS doesn't show a keychain prompt.
 - **Keychain item name:** `Claude Code-credentials` for the default `~/.claude`. With

@@ -351,7 +351,7 @@ struct WindowRow: View {
     }
 }
 
-/// The free limit resets a Codex account holds, under their own heading so they don't read as
+/// The free limit resets an account holds, under their own heading so they don't read as
 /// part of the last limit above them.
 struct ResetCreditsSection: View {
     let credits: [ResetCredit]

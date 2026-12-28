@@ -40,8 +40,8 @@ struct UsageSnapshot: Codable, Sendable {
     var fetchedAt: Date
     /// Set when this came from a local cache instead of a live request.
     var staleReason: String?
-    /// The free limit resets the account holds (Codex), soonest to expire first. Nil when the
-    /// service doesn't say, and in snapshots cached before resets were read.
+    /// The free limit resets the account holds, soonest to expire first. Nil when the service
+    /// doesn't say, and in snapshots cached before resets were read.
     var resetCredits: [ResetCredit]?
 
     /// The window with the shortest period (session > week > month), taking the first listed on a
@@ -82,8 +82,8 @@ struct UsageSnapshot: Codable, Sendable {
     }
 }
 
-/// A free reset of a Codex account's limits, which the account can use in Codex before it expires.
-/// The app only shows them; it never uses one.
+/// A free reset of an account's limits, which the account can use in Claude Code or Codex before
+/// it expires. The app only shows them; it never uses one.
 struct ResetCredit: Codable, Sendable, Hashable {
     /// What it resets, e.g. "Full reset (Weekly + 5 hr)". Nil when the service doesn't say.
     var title: String?
@@ -91,6 +91,25 @@ struct ResetCredit: Codable, Sendable, Hashable {
 
     /// Within this long of its expiry a reset is shown as a warning, so it isn't wasted.
     static let expiresSoonInterval: TimeInterval = 2 * 86_400
+
+    /// At most this many are kept, so an odd response can't fill the dropdown.
+    static let maxCount = 20
+
+    /// Soonest to expire first and those without a date last, up to `maxCount`. Equal and unknown
+    /// dates keep the response's order.
+    static func soonestFirst(_ credits: [ResetCredit]) -> [ResetCredit] {
+        let sorted = credits.enumerated().sorted { a, b in
+            let (ea, eb) = (a.element.expiresAt ?? .distantFuture, b.element.expiresAt ?? .distantFuture)
+            return ea != eb ? ea < eb : a.offset < b.offset
+        }
+        return Array(sorted.map(\.element).prefix(maxCount))
+    }
+
+    /// The service's own text as a title: trimmed, kept to a sane length, and nil when blank.
+    static func title(from text: String?) -> String? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+        return String(text.prefix(80))
+    }
 
     /// A reset with no known expiry never counts as expired.
     func hasExpired(at now: Date) -> Bool {

@@ -39,7 +39,7 @@ private func decode<T: Decodable>(_ text: String, as type: T.Type) throws -> T {
 
     let many = (0..<30).map { #"{"status":"available","expires_at":"2026-12-\#(String(format: "%02d", 31 - $0 % 20))T00:00:00Z"}"# }
     let capped = try decode(#"{"credits":[\#(many.joined(separator: ","))]}"#, as: CodexResetCredits.self).available(now: now)
-    #expect(capped.count == CodexResetCredits.maxCount)
+    #expect(capped.count == ResetCredit.maxCount)
     #expect(capped.map { $0.expiresAt! } == capped.map { $0.expiresAt! }.sorted())
 
     #expect(try decode(#"{"credits":"no"}"#, as: CodexResetCredits.self).available(now: now).isEmpty)
@@ -70,7 +70,76 @@ private func decode<T: Decodable>(_ text: String, as type: T.Type) throws -> T {
     #expect(await resets(2, (listing, 429)) == placeholders)
     #expect(await resets(2, nil) == placeholders)
     #expect(await resets(2, (Data("not json".utf8), 200)) == placeholders)
-    #expect(await resets(50, nil)?.count == CodexResetCredits.maxCount)
+    #expect(await resets(50, nil)?.count == ResetCredit.maxCount)
+}
+
+@Test func claudeResets() throws {
+    let now = try #require(Dates.parseISO("2026-12-20T12:00:00Z"))
+    let limits = #"{"kind":"weekly_scoped","percent":6,"scope":{"model":{"display_name":"Fable"}}}"#
+    func resets(_ grants: String, eligible: Bool = true, limits: String = limits) throws -> [ResetCredit]? {
+        try decode(#"{"limits":[\#(limits)],"cedar_ember":{"eligible":\#(eligible),"grants":[\#(grants)]}}"#, as: ClaudeUsage.self)
+            .resetCredits(now: now)
+    }
+    let fable = #"{"label":"New model launch: one Fable reset","resets_left":1,"starts_at":"2026-11-09T18:00:00+00:00","ends_at":"2027-03-09T07:59:00+00:00","clears":["five_hour","seven_day_overage_included"]}"#
+    let full = #"{"label":"One full limit reset","resets_left":2,"ends_at":"2026-12-25T07:59:00+00:00","clears":["five_hour","seven_day","seven_day_overage_included"]}"#
+    let hidden = """
+    {"label":"Used","resets_left":0,"ends_at":"2027-03-09T07:59:00+00:00","clears":["five_hour"]},
+    {"label":"Expired","resets_left":1,"ends_at":"2026-12-20T12:00:00+00:00","clears":["five_hour"]},
+    {"label":"Not started","resets_left":1,"starts_at":"2026-12-21T00:00:00+00:00","clears":["five_hour"]},
+    {"label":"No count"}, "junk"
+    """
+
+    // Each reset left gets its own entry, soonest to expire first, named after what it refills.
+    let held = try #require(try resets("\(fable),\(hidden),\(full)"))
+    #expect(held.map(\.title) == ["Full reset (Weekly + 5 hr)", "Full reset (Weekly + 5 hr)", "Fable reset (Fable + 5 hr)"])
+    #expect(held.first?.expiresAt == Dates.parseISO("2026-12-25T07:59:00Z"))
+    #expect(held.last?.expiresAt == Dates.parseISO("2027-03-09T07:59:00Z"))
+
+    func title(_ clears: String) throws -> String? {
+        try resets(#"{"label":" Gift ","resets_left":1,"clears":[\#(clears)]}"#)?.first?.title
+    }
+    #expect(try title(#""seven_day""#) == "Weekly reset")
+    #expect(try title(#""seven_day_overage_included""#) == "Fable reset")
+    #expect(try title(#""five_hour""#) == "5-hour reset")
+    // Limits not known here, or a model the response doesn't name, leave the service's label.
+    #expect(try title(#""five_hour","new_limit""#) == "Gift")
+    #expect(try title("") == "Gift")
+    #expect(try resets(fable, limits: "")?.first?.title == "New model launch: one Fable reset")
+
+    #expect(try resets("") == [])
+    #expect(try resets(fable, eligible: false) == [])
+    #expect(try resets(#"{"resets_left":50}"#)?.count == ResetCredit.maxCount)
+}
+
+@Test func claudeResetsNeverCostTheUsage() throws {
+    let now = Date()
+    let limits = #""limits":[{"kind":"session","percent":12}]"#
+    #expect(try decode("{\(limits)}", as: ClaudeUsage.self).resetCredits(now: now) == nil)
+    #expect(try decode(#"{\#(limits),"cedar_ember":null}"#, as: ClaudeUsage.self).resetCredits(now: now) == nil)
+    for odd in [#""no""#, "[]", #"{"grants":"no"}"#, #"{"eligible":"no","grants":[7]}"#] {
+        let usage = try decode(#"{\#(limits),"cedar_ember":\#(odd)}"#, as: ClaudeUsage.self)
+        #expect(usage.windows().map(\.usedPercent) == [12])
+        #expect(usage.resetCredits(now: now) == [])
+    }
+}
+
+@Test func claudeUserAgentNamesTheInstalledVersion() throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ai-usage-ua-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: root) }
+    // Homebrew keeps the binary in a folder named after the version; the native installer names
+    // the binary itself after it.
+    for target in ["claude-code/2.1.400/claude", "versions/2.1.400"] {
+        let binary = root.appendingPathComponent(target)
+        try FileManager.default.createDirectory(at: binary.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: binary)
+        let link = root.appendingPathComponent("claude")
+        try? FileManager.default.removeItem(at: link)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: binary)
+        #expect(ClaudeProvider.userAgent(executable: link) == "claude-cli/2.1.400 (external, cli)")
+    }
+    let fallback = ClaudeProvider.userAgent(executable: nil)
+    #expect(fallback.wholeMatch(of: #/claude-cli/\d+\.\d+\.\d+ \(external, cli\)/#) != nil)
+    #expect(ClaudeProvider.userAgent(executable: URL(fileURLWithPath: "/usr/local/bin/claude-without-version")) == fallback)
 }
 
 @Test func resetCreditExpiry() {

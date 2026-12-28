@@ -269,9 +269,6 @@ struct CodexResetCredits: Decodable {
         credits = (try? container.decodeIfPresent([Credit].self, forKey: .credits)) ?? []
     }
 
-    /// At most this many are kept, so an odd response can't fill the dropdown.
-    static let maxCount = 20
-
     /// The resets still to use, soonest to expire first and those without a date last. Skips
     /// used ones, those the plan can't use, and those that expired by `now`.
     func available(now: Date) -> [ResetCredit] {
@@ -279,15 +276,9 @@ struct CodexResetCredits: Decodable {
             guard credit.status == "available", credit.is_supported_by_plan != false else { return nil }
             let expiresAt = Dates.parseISO(credit.expires_at)
             if let expiresAt, expiresAt <= now { return nil }
-            let title = credit.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return ResetCredit(title: title.flatMap { $0.isEmpty ? nil : String($0.prefix(80)) }, expiresAt: expiresAt)
+            return ResetCredit(title: ResetCredit.title(from: credit.title), expiresAt: expiresAt)
         }
-        // Equal and unknown dates keep the response's order.
-        let sorted = result.enumerated().sorted { a, b in
-            let (ea, eb) = (a.element.expiresAt ?? .distantFuture, b.element.expiresAt ?? .distantFuture)
-            return ea != eb ? ea < eb : a.offset < b.offset
-        }
-        return Array(sorted.map(\.element).prefix(Self.maxCount))
+        return ResetCredit.soonestFirst(result)
     }
 
     /// The resets to show for an account the usage response says holds `count` of them. The
@@ -302,6 +293,6 @@ struct CodexResetCredits: Decodable {
            let listing = try? JSONDecoder().decode(CodexResetCredits.self, from: data) {
             return listing.available(now: now)
         }
-        return Array(repeating: ResetCredit(), count: min(count, maxCount))
+        return Array(repeating: ResetCredit(), count: min(count, ResetCredit.maxCount))
     }
 }
