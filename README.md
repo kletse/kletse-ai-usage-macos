@@ -200,6 +200,9 @@ time, which may break the app until it's updated.
 
 ## Development
 
+Write `@ViewState` where you would write `@State`. From the macOS 27 SDK on, `@State` needs a
+compiler plugin that comes with Xcode but not with the Command Line Tools.
+
 ```sh
 swift build
 swift test
