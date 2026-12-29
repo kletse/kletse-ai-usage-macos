@@ -11,8 +11,15 @@ BUILD_DIR=build
 APP="$BUILD_DIR/$APP_NAME.app"
 INSTALL_DIR="$HOME/Applications"
 
-swift build -c release
-BIN="$(swift build -c release --show-bin-path)/$APP_NAME"
+# SwiftPM's default build system can record the minimum macOS version (14.0) as the SDK version,
+# and macOS then treats the app as an old one. Pass the real SDK version to the linker.
+# 14.0 is the minimum version, as in Package.swift.
+BUILD_FLAGS=(-c release
+    -Xlinker -platform_version -Xlinker macos -Xlinker 14.0
+    -Xlinker "$(xcrun --show-sdk-version)")
+
+swift build "${BUILD_FLAGS[@]}"
+BIN="$(swift build "${BUILD_FLAGS[@]}" --show-bin-path)/$APP_NAME"
 
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"

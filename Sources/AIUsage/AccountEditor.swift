@@ -4,10 +4,10 @@ import SwiftUI
 struct AccountEditor: View {
     let store: UsageStore
     let saver: AccountsAutosaver
-    @State private var rows: [Row] = []
-    @State private var selection: UUID?
+    @ViewState private var rows: [Row] = []
+    @ViewState private var selection: UUID?
     @Environment(\.colorScheme) private var colorScheme
-    @State private var showingAnimations = false
+    @ViewState private var showingAnimations = false
     @AppStorage(MenuBarSettings.colorKey) private var colorIcon = true
     @AppStorage(MenuBarSettings.animateKey) private var animate = true
     @AppStorage(MenuBarSettings.levelColorKey) private var colorNumbers = true

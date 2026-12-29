@@ -5,7 +5,7 @@ struct AnimationGallery: View {
     let store: UsageStore
     @Environment(\.dismiss) private var dismiss
     /// When each tile started playing.
-    @State private var playing: [ClawdAnimation: Date] = [:]
+    @ViewState private var playing: [ClawdAnimation: Date] = [:]
 
     private static let columns = [GridItem(.adaptive(minimum: 110), spacing: 12)]
     private static let mascotHeight: CGFloat = 26

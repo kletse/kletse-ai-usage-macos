@@ -3,7 +3,7 @@ import ServiceManagement
 import SwiftUI
 
 struct AIUsageApp: App {
-    @State private var store = UsageStore()
+    @ViewState private var store = UsageStore()
 
     init() {
         LoginItem.enableOnFirstLaunch()
@@ -35,13 +35,13 @@ private struct MenuBarLabel: View {
     @AppStorage(MenuBarSettings.levelColorKey) private var colorNumbers = true
     /// Ticks every minute, so a number fades once its snapshot gets too old. Ageing changes
     /// nothing the store observes, so nothing else would redraw the label.
-    @State private var clock = Date()
+    @ViewState private var clock = Date()
     /// What each animating mascot, by segment index, is playing and since when.
-    @State private var playing: [Int: (animation: ClawdAnimation, start: Date)] = [:]
-    @State private var now = Date()
-    @State private var ticker: Task<Void, Never>?
+    @ViewState private var playing: [Int: (animation: ClawdAnimation, start: Date)] = [:]
+    @ViewState private var now = Date()
+    @ViewState private var ticker: Task<Void, Never>?
     /// `segments` as of now, for the long-running fidget loop, which would otherwise keep the first.
-    @State private var current: [MenuBarSegment] = []
+    @ViewState private var current: [MenuBarSegment] = []
 
     private var segments: [MenuBarSegment] { store.menuBarSegments(at: clock) }
     private var preview: AnimationPreview? { store.animationPreview }
